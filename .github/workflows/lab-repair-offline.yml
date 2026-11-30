@@ -1,0 +1,79 @@
+name: Reparación puntual del laboratorio (modo offline)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  repair:
+    name: Restaurar driver y aplicar el arreglo de offline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: audit/escpos-lab-2026-11-30
+          fetch-depth: 0
+      - name: Restaurar desde ff7030b y parchear
+        run: |
+          set -euo pipefail
+          git checkout ff7030b24509076ba1d40e644d697932fd2e75be -- server/app/drivers/escpos_lab.py
+          python - <<'PY'
+          from pathlib import Path
+          import py_compile
+
+          path = Path("server/app/drivers/escpos_lab.py")
+          src = path.read_text(encoding="utf-8")
+
+          old_offline = '''        if fault == "offline":
+                      try:
+                          conn.sendall(bytes((self.offline_status,)))
+                      except OSError:
+                          pass
+                      self._record_fault_attempt("offline", len(blob))
+                  received = bytes(blob)
+          '''.replace("\n          ", "\n")
+          new_offline = '''        if fault == "offline":
+                      # Impresora no disponible: los bytes nunca se aceptaron, así
+                      # que no debe quedar constancia de documento.
+                      try:
+                          conn.sendall(bytes((self.offline_status,)))
+                      except OSError:
+                          pass
+                      self._record_fault_attempt("offline", len(blob))
+                      return
+                  received = bytes(blob)
+          '''.replace("\n          ", "\n")
+
+          assert src.count(old_offline) == 1, "bloque offline no encontrado"
+          src = src.replace(old_offline, new_offline)
+
+          old_reset = 'if fault in ("offline", "truncate", "corrupt"):'
+          assert src.count(old_reset) == 1, "reset offline no encontrado"
+          src = src.replace(old_reset, 'if fault in ("truncate", "corrupt"):')
+
+          path.write_text(src, encoding="utf-8")
+          py_compile.compile(str(path), doraise=True)
+          print("driver parcheado y compilado")
+          PY
+      - name: Verificar el arreglo con la suite del laboratorio
+        run: |
+          set -o pipefail
+          python -m pip install -q -r server/requirements-dev.txt
+          cd server
+          python -m pytest tests/test_escpos_lab.py -q
+      - name: Confirmar y publicar
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm --quiet .github/workflows/lab-repair-offline.yml
+          git add server/app/drivers/escpos_lab.py
+          git commit -m "fix(lab): una impresora offline no deja documento aceptado
+
+          El modo offline registraba el intento en faults.jsonl y además persistía
+          el documento como aceptado, generando evidencia falsa positiva. Ahora solo
+          se registra el fallo."
+          git push origin HEAD:audit/escpos-lab-2026-11-30
