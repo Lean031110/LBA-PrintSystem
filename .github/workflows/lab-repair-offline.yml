@@ -3,7 +3,6 @@ name: Reparación puntual del laboratorio (modo offline)
 on:
   push:
     branches: [audit/escpos-lab-2026-11-30]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -30,24 +29,24 @@ jobs:
           src = path.read_text(encoding="utf-8")
 
           old_offline = '''        if fault == "offline":
-                      try:
-                          conn.sendall(bytes((self.offline_status,)))
-                      except OSError:
-                          pass
-                      self._record_fault_attempt("offline", len(blob))
-                  received = bytes(blob)
-          '''.replace("\n          ", "\n")
+              try:
+                  conn.sendall(bytes((self.offline_status,)))
+              except OSError:
+                  pass
+              self._record_fault_attempt("offline", len(blob))
+          received = bytes(blob)
+          '''
           new_offline = '''        if fault == "offline":
-                      # Impresora no disponible: los bytes nunca se aceptaron, así
-                      # que no debe quedar constancia de documento.
-                      try:
-                          conn.sendall(bytes((self.offline_status,)))
-                      except OSError:
-                          pass
-                      self._record_fault_attempt("offline", len(blob))
-                      return
-                  received = bytes(blob)
-          '''.replace("\n          ", "\n")
+              # Impresora no disponible: los bytes nunca se aceptaron, asi que
+              # no debe quedar constancia de documento.
+              try:
+                  conn.sendall(bytes((self.offline_status,)))
+              except OSError:
+                  pass
+              self._record_fault_attempt("offline", len(blob))
+              return
+          received = bytes(blob)
+          '''
 
           assert src.count(old_offline) == 1, "bloque offline no encontrado"
           src = src.replace(old_offline, new_offline)
@@ -75,7 +74,7 @@ jobs:
           git add server/app/drivers/escpos_lab.py
           git commit -m "fix(lab): una impresora offline no deja documento aceptado
 
-          El modo offline registraba el intento en faults.jsonl y además persistía
+          El modo offline registraba el intento en faults.jsonl y ademas persistia
           el documento como aceptado, generando evidencia falsa positiva. Ahora solo
           se registra el fallo."
           git push origin HEAD:audit/escpos-lab-2026-11-30
