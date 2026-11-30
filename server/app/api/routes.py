@@ -1,6 +1,7 @@
 """API REST /api/v1 (FastAPI). OpenAPI automática en /docs y /redoc."""
 from __future__ import annotations
 
+import hashlib
 import time
 from datetime import timedelta
 from typing import Optional
@@ -62,6 +63,14 @@ def job_out(db: Session, j: models.Job, with_preview: bool = False,
     }
     if with_preview:
         out["preview"] = j.preview_text or ""
+        # Huella verificable de lo transmitido: permite correlacionar el
+        # trabajo con el documento recibido por una impresora/endpoint sin
+        # exponer los bytes completos ni afirmar impresión física.
+        try:
+            raw = bytes.fromhex(j.bytes_hex or "")
+        except ValueError:
+            raw = b""
+        out["bytes_sha256"] = hashlib.sha256(raw).hexdigest() if raw else None
     return out
 
 
