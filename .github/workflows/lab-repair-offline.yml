@@ -1,6 +1,8 @@
 name: Reparación puntual del laboratorio (modo offline)
 
 on:
+  push:
+    branches: [audit/escpos-lab-2026-11-30]
   workflow_dispatch:
 
 permissions:
