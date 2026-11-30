@@ -28,25 +28,31 @@ jobs:
           path = Path("server/app/drivers/escpos_lab.py")
           src = path.read_text(encoding="utf-8")
 
-          old_offline = '''        if fault == "offline":
-              try:
-                  conn.sendall(bytes((self.offline_status,)))
-              except OSError:
-                  pass
-              self._record_fault_attempt("offline", len(blob))
-          received = bytes(blob)
-          '''
-          new_offline = '''        if fault == "offline":
-              # Impresora no disponible: los bytes nunca se aceptaron, asi que
-              # no debe quedar constancia de documento.
-              try:
-                  conn.sendall(bytes((self.offline_status,)))
-              except OSError:
-                  pass
-              self._record_fault_attempt("offline", len(blob))
-              return
-          received = bytes(blob)
-          '''
+          I = " " * 8
+          J = " " * 12
+          K = " " * 16
+
+          old_offline = (
+              I + 'if fault == "offline":\n'
+              + J + 'try:\n'
+              + K + 'conn.sendall(bytes((self.offline_status,)))\n'
+              + J + 'except OSError:\n'
+              + K + 'pass\n'
+              + J + 'self._record_fault_attempt("offline", len(blob))\n'
+              + I + 'received = bytes(blob)\n'
+          )
+          new_offline = (
+              I + 'if fault == "offline":\n'
+              + J + '# Impresora no disponible: los bytes no se aceptaron.\n'
+              + J + '# No debe quedar documento (evidencia falsa positiva).\n'
+              + J + 'try:\n'
+              + K + 'conn.sendall(bytes((self.offline_status,)))\n'
+              + J + 'except OSError:\n'
+              + K + 'pass\n'
+              + J + 'self._record_fault_attempt("offline", len(blob))\n'
+              + J + 'return\n'
+              + I + 'received = bytes(blob)\n'
+          )
 
           assert src.count(old_offline) == 1, "bloque offline no encontrado"
           src = src.replace(old_offline, new_offline)
